@@ -16,7 +16,11 @@ def main():
     # Initialize services
     time_service = TimeService()
     ephemeris_service = EphemerisService()
-    geolocation_service = GeolocationService()
+
+    # Replace with your actual GeoNames username
+    GEONAMES_USERNAME = "demo"  # Use 'demo' for testing, but get your own for production
+    geolocation_service = GeolocationService(GEONAMES_USERNAME)
+
 
     # Example workflow
     print("\nExample Workflow:")
@@ -24,10 +28,19 @@ def main():
     # 1. Resolve place to coordinates
     place = "Moscow, Russia"
     coords = geolocation_service.resolve_coordinates(place)
+
+    if coords is None:
+        print("Using fallback coordinates for Moscow")
+        coords = (55.7558, 37.6173)  # Moscow coordinates
+
     print(f"Resolved {place} to coordinates: {coords}")
 
     # 2. Get timezone for coordinates
     tz_id = geolocation_service.get_timezone_for_coords(*coords)
+    if tz_id is None:
+        print("Using fallback timezone for Moscow")
+        tz_id = "Europe/Moscow"
+
     print(f"Timezone for {place}: {tz_id}")
 
     # 3. Convert local time to UTC
