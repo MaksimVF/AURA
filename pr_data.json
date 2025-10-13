@@ -1,0 +1,6 @@
+{
+  "title": "Implement Agent Architecture and DSL Foundation",
+  "body": "This PR implements the foundational components for the AI astroprocessor including agent architecture and DSL.",
+  "head": "initialize-repository",
+  "base": "main"
+}
