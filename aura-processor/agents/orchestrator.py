@@ -37,21 +37,167 @@ class OrchestratorAgent(BaseAgent):
         Returns:
             Dictionary with final results
         """
-        if not self.validate_input(task):
-            return {"error": "Invalid task data", "status": "failed"}
+        try:
+            # Get workflow from task
+            workflow = task.get("workflow", [])
 
-        workflow = task.get("workflow", [])
-        results = {"status": "completed", "steps": []}
+            if not workflow:
+                return {"status": "failed", "error": "No workflow provided"}
 
-        for step in workflow:
-            step_result = self._process_step(step)
-            results["steps"].append(step_result)
+            # Initialize context
+            context = {
+                "status": "processing",
+                "steps": [],
+                "data": {}
+            }
 
-            # Check if we should continue or if there was an error
-            if step_result.get("status") == "failed":
-                results["status"] = "failed"
-                break
+            # Process each step in workflow
+            for step in workflow:
+                step_type = step.get("type")
 
+                if step_type == "chart":
+                    result = self._process_chart_step(step)
+                    context["steps"].append(result)
+                    context["data"]["chart"] = result.get("data")
+
+                elif step_type == "aspect_analysis":
+                    result = self._process_aspect_step(step, context)
+                    context["steps"].append(result)
+                    context["data"]["aspects"] = result.get("data")
+
+                elif step_type == "export":
+                    result = self._process_export_step(step, context)
+                    context["steps"].append(result)
+
+                else:
+                    context["steps"].append({
+                        "type": step_type,
+                        "status": "skipped",
+                        "message": f"Unknown step type: {step_type}"
+                    })
+
+            context["status"] = "completed"
+            return context
+
+        except Exception as e:
+            return {
+                "status": "failed",
+                "error": str(e),
+                "traceback": importlib.import_module('traceback').format_exc()
+            }
+
+    def _process_chart_step(self, step: Dict[str, Any]) -> Dict[str, Any]:
+        """Process chart calculation step."""
+        try:
+            chart_type = step.get("chart_type", "natal")
+            parameters = step.get("parameters", {})
+
+            if chart_type == "natal":
+                result = self.chart_builder._build_natal_chart(parameters)
+            elif chart_type == "transit":
+                result = self.chart_builder._build_transit_chart(parameters)
+            elif chart_type == "progression":
+                result = self.chart_builder._build_progression_chart(parameters)
+            else:
+                return {
+                    "type": "chart",
+                    "status": "failed",
+                    "error": f"Unknown chart type: {chart_type}"
+                }
+
+            return {
+                "type": "chart",
+                "status": "completed",
+                "chart_type": chart_type,
+                "data": result
+            }
+
+        except Exception as e:
+            return {
+                "type": "chart",
+                "status": "failed",
+                "error": str(e)
+            }
+
+    def _process_aspect_step(self, step: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
+        """Process aspect analysis step."""
+        try:
+            # Get chart data from context
+            chart_data = context.get("data", {}).get("chart")
+
+            if not chart_data or "data" not in chart_data:
+                return {
+                    "type": "aspect_analysis",
+                    "status": "failed",
+                    "error": "No chart data available for aspect analysis"
+                }
+
+            # Get the actual chart data
+            actual_chart_data = chart_data.get("data", {})
+
+            aspects = step.get("aspects", [])
+            filters = step.get("filters", {})
+
+            result = self.aspect_analyzer.analyze_aspects(actual_chart_data, aspects, filters)
+
+            return {
+                "type": "aspect_analysis",
+                "status": "completed",
+                "aspects": aspects,
+                "data": result
+            }
+
+        except Exception as e:
+            return {
+                "type": "aspect_analysis",
+                "status": "failed",
+                "error": str(e)
+            }
+
+    def _process_export_step(self, step: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
+        """Process export step."""
+        try:
+            export_format = step.get("format", "json")
+            export_path = step.get("path")
+
+            # Get data from context
+            chart_data = context.get("data", {}).get("chart")
+            aspect_data = context.get("data", {}).get("aspects")
+
+            if not chart_data:
+                return {
+                    "type": "export",
+                    "status": "failed",
+                    "error": "No chart data available for export"
+                }
+
+            if export_format == "json":
+                result = self.reporter.generate_json_report(chart_data, aspect_data)
+            elif export_format == "pdf":
+                result = self.reporter.generate_pdf_report(chart_data, aspect_data, export_path)
+            elif export_format == "svg":
+                result = self.visualizer.generate_svg_chart(chart_data, export_path)
+            else:
+                return {
+                    "type": "export",
+                    "status": "failed",
+                    "error": f"Unknown export format: {export_format}"
+                }
+
+            return {
+                "type": "export",
+                "status": "completed",
+                "format": export_format,
+                "path": export_path,
+                "data": result
+            }
+
+        except Exception as e:
+            return {
+                "type": "export",
+                "status": "failed",
+                "error": str(e)
+            }
         return self.add_metadata(results)
 
     def _process_step(self, step: Dict[str, Any]) -> Dict[str, Any]:

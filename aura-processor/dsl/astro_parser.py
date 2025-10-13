@@ -1,0 +1,240 @@
+
+
+
+"""
+AstroScript Parser Module
+Parses AstroScript DSL into AST format.
+"""
+
+import json
+from typing import Dict, Any, Union, List
+
+def parse_value(tok: str) -> Union[str, int, float, bool]:
+    """Parse a value token."""
+    tok = tok.strip()
+    if len(tok) >= 2 and tok[0] in ('"', "'") and tok[-1] == tok[0]:
+        return tok[1:-1]
+    if tok.lower() == "true":
+        return True
+    if tok.lower() == "false":
+        return False
+    try:
+        if "." in tok:
+            return float(tok)
+        else:
+            return int(tok)
+    except:
+        return tok
+
+def split_top_level_commas(text: str) -> List[str]:
+    """Split by commas not inside quotes."""
+    res = []
+    cur = []
+    in_quote = False
+    quote_char = None
+
+    for ch in text:
+        if ch in ('"', "'"):
+            if not in_quote:
+                in_quote = True
+                quote_char = ch
+            elif quote_char == ch:
+                in_quote = False
+        if ch == "," and not in_quote:
+            res.append("".join(cur))
+            cur = []
+        else:
+            cur.append(ch)
+
+    if cur:
+        res.append("".join(cur))
+
+    return [r.strip() for r in res]
+
+def simple_parse(script: str) -> Dict[str, Any]:
+    """Simple parser for AstroScript."""
+    statements = [s.strip() for s in script.split(";") if s.strip()]
+    ast = {"type": "Program", "body": []}
+
+    for st in statements:
+        s = st.strip()
+        if s.startswith("chart"):
+            inner = s[s.find("(")+1:s.rfind(")")]
+            parts = [p.strip() for p in split_top_level_commas(inner) if p.strip()]
+            chart_type = parts[0].strip().strip('"').strip("'")
+            params = {}
+
+            for p in parts[1:]:
+                if "=" in p:
+                    k, v = p.split("=", 1)
+                    params[k.strip()] = parse_value(v.strip())
+
+            node = {
+                "type": "ChartDeclaration",
+                "chartType": chart_type,
+                "params": params
+            }
+            ast["body"].append(node)
+
+        elif s.startswith("aspects"):
+            inner = s[s.find("(")+1:s.rfind(")")]
+            parts = [p.strip() for p in split_top_level_commas(inner) if p.strip()]
+            aspects = []
+            params = {}
+
+            for p in parts:
+                if "=" in p:
+                    k, v = p.split("=", 1)
+                    params[k.strip()] = parse_value(v.strip())
+                else:
+                    cleaned = p.strip().strip('"').strip("'")
+                    if cleaned:
+                        for item in cleaned.split(","):
+                            it = item.strip().strip('"').strip("'")
+                            if it:
+                                aspects.append(it)
+
+            node = {
+                "type": "AspectsDeclaration",
+                "aspects": aspects,
+                "filters": params
+            }
+            ast["body"].append(node)
+
+        elif s.startswith("filter"):
+            inner = s[s.find("(")+1:s.rfind(")")]
+            node = {
+                "type": "FilterDeclaration",
+                "expr": inner
+            }
+            ast["body"].append(node)
+
+        elif s.startswith("export"):
+            inner = s[s.find("(")+1:s.rfind(")")]
+            parts = [p.strip() for p in split_top_level_commas(inner) if p.strip()]
+            fmt = parts[0].strip().strip('"').strip("'")
+            path = parts[1].strip().strip('"').strip("'") if len(parts) > 1 else None
+
+            node = {
+                "type": "ExportDeclaration",
+                "format": fmt,
+                "path": path
+            }
+            ast["body"].append(node)
+
+        else:
+            ast["body"].append({"type": "RawStatement", "raw": s})
+
+    return ast
+
+def parse(script: str) -> Dict[str, Any]:
+    """
+    Parse AstroScript into AST.
+
+    Args:
+        script: AstroScript code to parse
+
+    Returns:
+        AST dictionary
+    """
+    try:
+        # Try to use Lark parser if available
+        from lark import Lark, Transformer
+
+        grammar = r"""
+            start: statement (";" statement)*
+
+            statement: chart_decl
+                     | aspects_decl
+                     | filter_decl
+                     | export_decl
+
+            chart_decl: "chart" "(" chart_type ("," param_list)? ")"
+            chart_type: CNAME
+            param_list: param ("," param)*
+            param: CNAME "=" value
+            value: STRING -> string
+                 | SIGNED_NUMBER -> number
+                 | "true"  -> true
+                 | "false" -> false
+
+            aspects_decl: "aspects" "(" aspect_list? ("," param_list)? ")"
+            aspect_list: CNAME ("," CNAME)*
+
+            filter_decl: "filter" "(" filter_expr ")"
+            filter_expr: condition (("and"|"or") condition)*
+            condition: CNAME comp_op value
+            comp_op: "=" | "!=" | ">" | "<" | ">=" | "<="
+
+            export_decl: "export" "(" export_format ("," STRING)? ")"
+
+            export_format: "pdf" | "json" | "svg" | "html"
+
+            %import common.CNAME
+            %import common.SIGNED_NUMBER
+            %import common.ESCAPED_STRING -> STRING
+            %import common.WS
+            %ignore WS
+        """
+
+        parser = Lark(grammar, start='start', parser='lalr', maybe_placeholders=False)
+        tree = parser.parse(script)
+
+        class ToAST(Transformer):
+            def start(self, items):
+                return {"type": "Program", "body": items}
+
+            def chart_decl(self, items):
+                chart_type = items[0].value if hasattr(items[0], 'value') else str(items[0])
+                params = {}
+                if len(items) > 1 and items[1] is not None:
+                    for p in items[1]:
+                        params[p[0]] = p[1]
+                return {"type": "ChartDeclaration", "chartType": chart_type, "params": params}
+
+            def param(self, items):
+                key = str(items[0])
+                val = items[1]
+                return (key, val)
+
+            def string(self, s):
+                v = s[0].value
+                return v[1:-1]
+
+            def number(self, n):
+                x = n[0].value
+                return float(x) if '.' in x else int(x)
+
+            def true(self, _):
+                return True
+
+            def false(self, _):
+                return False
+
+            def aspects_decl(self, items):
+                aspects = []
+                params = {}
+                for it in items:
+                    if isinstance(it, list):
+                        aspects = [str(x) for x in it]
+                    elif isinstance(it, tuple):
+                        params[it[0]] = it[1]
+                return {"type": "AspectsDeclaration", "aspects": aspects, "filters": params}
+
+            def aspect_list(self, items):
+                return [str(i) for i in items]
+
+            def export_decl(self, items):
+                fmt = items[0].value if hasattr(items[0], 'value') else str(items[0])
+                path = None
+                if len(items) > 1:
+                    path = items[1][1:-1] if hasattr(items[1], 'value') else str(items[1])
+                return {"type": "ExportDeclaration", "format": fmt, "path": path}
+
+        ast = ToAST().transform(tree)
+        return ast
+
+    except Exception:
+        # Fallback to simple parser on any error
+        return simple_parse(script)
+
