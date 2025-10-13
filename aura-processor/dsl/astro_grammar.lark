@@ -1,0 +1,84 @@
+
+
+/*
+AstroScript Grammar
+Defines the formal grammar for the AstroScript DSL.
+*/
+
+// Terminals
+DIGIT: "0".."9"
+LETTER: "a".."z" | "A".."Z"
+UNDERSCORE: "_"
+STRING_LITERAL: /"[^"]*"/
+NUMBER: DIGIT+ ( "." DIGIT+ )?
+IDENTIFIER: LETTER ( LETTER | DIGIT | UNDERSCORE )*
+
+// Keywords
+CHART: "chart"
+ASPECTS: "aspects"
+FILTER: "filter"
+EXPORT: "export"
+
+// Chart types
+NATAL: "natal"
+TRANSIT: "transit"
+PROGRESSION: "progression"
+DIRECTION: "direction"
+SOLAR: "solar"
+LUNAR: "lunar"
+
+// Aspect types
+CONJUNCTION: "conjunction"
+OPPOSITION: "opposition"
+SQUARE: "square"
+TRINE: "trine"
+SEXTILE: "sextile"
+QUINCUNX: "quincunx"
+
+// Export formats
+PDF: "pdf"
+JSON: "json"
+SVG: "svg"
+HTML: "html"
+
+// Operators
+EQUALS: "="
+NOT_EQUALS: "!="
+GREATER: ">"
+LESS: "<"
+GREATER_EQUAL: ">="
+LESS_EQUAL: "<="
+AND: "and"
+OR: "or"
+
+// Main rules
+start: statement+
+
+statement: chart_declaration
+          | aspect_declaration
+          | filter_declaration
+          | export_declaration
+
+chart_declaration: CHART "(" chart_type ["," parameter_list] ")"
+chart_type: NATAL | TRANSIT | PROGRESSION | DIRECTION | SOLAR | LUNAR
+parameter_list: parameter ("," parameter)*
+parameter: IDENTIFIER "=" value
+value: STRING_LITERAL | NUMBER | "true" | "false"
+
+aspect_declaration: ASPECTS "(" aspect_list ["," filter_list] ")"
+aspect_list: aspect_type ("," aspect_type)*
+aspect_type: CONJUNCTION | OPPOSITION | SQUARE | TRINE | SEXTILE | QUINCUNX
+filter_list: filter_expr ("," filter_expr)*
+filter_expr: comparison_expr ( (AND | OR) comparison_expr )*
+comparison_expr: value comparison_op value
+comparison_op: EQUALS | NOT_EQUALS | GREATER | LESS | GREATER_EQUAL | LESS_EQUAL
+
+filter_declaration: FILTER "(" filter_expr ")"
+export_declaration: EXPORT "(" format_type ["," path] ")"
+format_type: PDF | JSON | SVG | HTML
+path: STRING_LITERAL
+
+// Whitespace
+%import common.WS
+%ignore WS
+
