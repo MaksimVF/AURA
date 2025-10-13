@@ -1,17 +1,10 @@
-
-
-
-
-
-
 """
 AstroScript Interpreter
 Interprets AST nodes and coordinates with agents.
 """
 
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Union
 from .ast import ProgramNode, ChartNode, AspectNode, FilterNode, ExportNode
-
 from agents.orchestrator import OrchestratorAgent
 
 class AstroScriptInterpreter:
@@ -26,6 +19,37 @@ class AstroScriptInterpreter:
         """
         self.orchestrator = orchestrator
 
+    def execute_script(self, script: str) -> Dict[str, Any]:
+        """
+        Execute an AstroScript and return the result.
+
+        Args:
+            script: AstroScript code to execute
+
+        Returns:
+            Dictionary with execution results
+        """
+        try:
+            # Parse the script into AST
+            ast = self._parse_script(script)
+
+            # Convert AST to workflow
+            workflow = self._ast_to_workflow(ast)
+
+            # Execute workflow through orchestrator
+            result = self.orchestrator.process({"workflow": workflow})
+
+            return {
+                "status": "completed",
+                "result": result
+            }
+
+        except Exception as e:
+            return {
+                "status": "failed",
+                "error": str(e)
+            }
+
     def interpret(self, ast_node: ProgramNode) -> Dict[str, Any]:
         """
         Interpret an AST node.
@@ -39,6 +63,96 @@ class AstroScriptInterpreter:
         workflow = self._ast_to_workflow(ast_node)
         return self.orchestrator.process({"workflow": workflow})
 
+    def _parse_script(self, script: str) -> Dict[str, Any]:
+        """Parse script into AST."""
+        try:
+            # Try to use the new parser module
+            from astro_parser import parse
+            return parse(script)
+        except ImportError:
+            # Fallback to simple parsing if module not available
+            return self._simple_parse(script)
+
+    def _simple_parse(self, script: str) -> Dict[str, Any]:
+        """Simple fallback parser."""
+        statements = [s.strip() for s in script.split(";") if s.strip()]
+        ast = {"type": "Program", "body": []}
+
+        for st in statements:
+            s = st.strip()
+            if s.startswith("chart"):
+                # Parse chart declaration
+                inner = s[s.find("(")+1:s.rfind(")")]
+                parts = [p.strip() for p in inner.split(",") if p.strip()]
+                chart_type = parts[0].strip().strip('"').strip("'")
+                params = {}
+
+                for p in parts[1:]:
+                    if "=" in p:
+                        k, v = p.split("=", 1)
+                        params[k.strip()] = self._parse_value(v.strip())
+
+                node = {
+                    "type": "ChartDeclaration",
+                    "chartType": chart_type,
+                    "params": params
+                }
+                ast["body"].append(node)
+
+            elif s.startswith("aspects"):
+                # Parse aspects declaration
+                inner = s[s.find("(")+1:s.rfind(")")]
+                parts = [p.strip() for p in inner.split(",") if p.strip()]
+                aspects = []
+                params = {}
+
+                for p in parts:
+                    if "=" in p:
+                        k, v = p.split("=", 1)
+                        params[k.strip()] = self._parse_value(v.strip())
+                    else:
+                        aspects.append(p.strip().strip('"').strip("'"))
+
+                node = {
+                    "type": "AspectsDeclaration",
+                    "aspects": aspects,
+                    "filters": params
+                }
+                ast["body"].append(node)
+
+            elif s.startswith("export"):
+                # Parse export declaration
+                inner = s[s.find("(")+1:s.rfind(")")]
+                parts = [p.strip() for p in inner.split(",") if p.strip()]
+                fmt = parts[0].strip().strip('"').strip("'")
+                path = parts[1].strip().strip('"').strip("'") if len(parts) > 1 else None
+
+                node = {
+                    "type": "ExportDeclaration",
+                    "format": fmt,
+                    "path": path
+                }
+                ast["body"].append(node)
+
+        return ast
+
+    def _parse_value(self, value: str) -> Union[str, int, float, bool]:
+        """Parse a value from script."""
+        value = value.strip()
+        if len(value) >= 2 and value[0] in ('"', "'") and value[-1] == value[0]:
+            return value[1:-1]
+        if value.lower() == "true":
+            return True
+        if value.lower() == "false":
+            return False
+        try:
+            if "." in value:
+                return float(value)
+            else:
+                return int(value)
+        except:
+            return value
+
     def _ast_to_workflow(self, ast_node: ProgramNode) -> List[Dict[str, Any]]:
         """
         Convert AST to workflow steps.
@@ -51,50 +165,24 @@ class AstroScriptInterpreter:
         """
         workflow = []
 
-        for statement in ast_node.body:
-            if isinstance(statement, ChartNode):
+        for node in ast_node.get("body", []):
+            if node.get("type") == "ChartDeclaration":
                 workflow.append({
                     "type": "chart",
-                    "chart_type": statement.chart_type,
-                    "parameters": statement.parameters
+                    "chart_type": node.get("chartType", "natal"),
+                    "parameters": node.get("params", {})
                 })
-            elif isinstance(statement, AspectNode):
+            elif node.get("type") == "AspectsDeclaration":
                 workflow.append({
                     "type": "aspect_analysis",
-                    "aspects": statement.aspects,
-                    "filters": statement.filters or {}
+                    "aspects": node.get("aspects", []),
+                    "filters": node.get("filters", {})
                 })
-            elif isinstance(statement, FilterNode):
-                workflow.append({
-                    "type": "filter",
-                    "expression": statement.expression
-                })
-            elif isinstance(statement, ExportNode):
+            elif node.get("type") == "ExportDeclaration":
                 workflow.append({
                     "type": "export",
-                    "format": statement.format_type,
-                    "path": statement.path
+                    "format": node.get("format", "json"),
+                    "path": node.get("path")
                 })
 
         return workflow
-
-    def execute_script(self, script: str) -> Dict[str, Any]:
-        """
-        Execute AstroScript code.
-
-        Args:
-            script: AstroScript code to execute
-
-        Returns:
-            Dictionary with execution results
-        """
-        from .parser import AstroScriptParser
-
-        parser = AstroScriptParser()
-        ast = parser.parse(script)
-        return self.interpret(ast)
-
-
-
-
-
