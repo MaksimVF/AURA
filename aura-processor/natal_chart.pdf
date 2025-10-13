@@ -1,0 +1,31 @@
+
+            Astrological Report
+
+            Chart Type: natal
+            Date: unknown
+            Time: unknown
+            Place: unknown
+
+            Planets:
+            {}
+
+            Aspects:
+            [
+  {
+    "type": "conjunction",
+    "planets": [
+      "Sun",
+      "Moon"
+    ],
+    "orb": 1.23
+  },
+  {
+    "type": "trine",
+    "planets": [
+      "Sun",
+      "Mercury"
+    ],
+    "orb": 2.34
+  }
+]
+            
