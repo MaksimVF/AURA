@@ -60,32 +60,46 @@ class ChartBuilderAgent(BaseAgent):
 
         Returns:
             Chart data
+
+        Raises:
+            ValueError: If parameters are invalid
+            RuntimeError: If chart building fails
         """
         try:
+            # Validate input
+            if not params or not isinstance(params, dict):
+                raise ValueError("Parameters cannot be empty or None")
+
             # Validate required parameters
             required_params = ["date", "time", "place"]
             for param in required_params:
                 if param not in params:
-                    return {
-                        "status": "failed",
-                        "error": f"Missing required parameter: {param}"
-                    }
+                    raise ValueError(f"Missing required parameter: {param}")
 
-            # Parse date and time
+            # Validate parameter types
             date_str = params["date"]
             time_str = params["time"]
+            place = params["place"]
 
+            if not isinstance(date_str, str) or not date_str:
+                raise ValueError("Date must be a non-empty string")
+
+            if not isinstance(time_str, str) or not time_str:
+                raise ValueError("Time must be a non-empty string")
+
+            if not isinstance(place, str) or not place:
+                raise ValueError("Place must be a non-empty string")
+
+            # Parse date and time
             try:
                 chart_date = datetime.strptime(f"{date_str} {time_str}", "%Y-%m-%d %H:%M")
             except ValueError as e:
-                return {
-                    "status": "failed",
-                    "error": f"Invalid date/time format: {str(e)}"
-                }
+                raise ValueError(f"Invalid date/time format: {str(e)}")
 
             # Get location data
-            place = params["place"]
             location_data = self._get_location_data(place)
+            if not location_data or "lat" not in location_data or "lon" not in location_data:
+                raise RuntimeError("Failed to get location data")
 
             # Build chart data structure
             chart_data = {
@@ -99,16 +113,29 @@ class ChartBuilderAgent(BaseAgent):
                 "aspects": self._calculate_aspects(chart_data)
             }
 
+            # Validate chart data
+            if not chart_data["planets"] or not chart_data["houses"]:
+                raise RuntimeError("Failed to generate chart data")
+
             return {
                 "status": "completed",
                 "chart_type": "natal",
                 "data": chart_data
             }
 
-        except Exception as e:
+        except ValueError as e:
+            # Return structured error for validation issues
             return {
                 "status": "failed",
-                "error": str(e)
+                "error": str(e),
+                "error_type": "validation_error"
+            }
+        except Exception as e:
+            # Return structured error for processing issues
+            return {
+                "status": "failed",
+                "error": str(e),
+                "error_type": "processing_error"
             }
 
     def _build_transit_chart(self, params: Dict[str, Any]) -> Dict[str, Any]:

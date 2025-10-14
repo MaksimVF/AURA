@@ -67,11 +67,21 @@ class AstroScriptInterpreter:
         """Parse script into AST."""
         try:
             # Try to use the new parser module
-            from astro_parser import parse
-            return parse(script)
+            from astro_parser import parse, validate_ast
+            ast = parse(script)
+
+            # Validate the AST
+            if not validate_ast(ast):
+                raise ValueError("Invalid AST structure generated")
+
+            return ast
+
         except ImportError:
             # Fallback to simple parsing if module not available
             return self._simple_parse(script)
+        except (ValueError, SyntaxError, RuntimeError) as e:
+            # Re-raise with more context
+            raise RuntimeError(f"Failed to parse script: {str(e)}")
 
     def _simple_parse(self, script: str) -> Dict[str, Any]:
         """Simple fallback parser."""
