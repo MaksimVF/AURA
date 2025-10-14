@@ -136,10 +136,22 @@ def parse(script: str) -> Dict[str, Any]:
 
     Returns:
         AST dictionary
+
+    Raises:
+        ValueError: If script is invalid or empty
+        SyntaxError: If script has syntax errors
     """
+    # Validate input
+    if not script or not isinstance(script, str):
+        raise ValueError("Script cannot be empty or None")
+
+    script = script.strip()
+    if not script:
+        raise ValueError("Script cannot be empty")
+
     try:
         # Try to use Lark parser if available
-        from lark import Lark, Transformer
+        from lark import Lark, Transformer, UnexpectedInput
 
         grammar = r"""
             start: statement (";" statement)*
@@ -178,63 +190,107 @@ def parse(script: str) -> Dict[str, Any]:
         """
 
         parser = Lark(grammar, start='start', parser='lalr', maybe_placeholders=False)
-        tree = parser.parse(script)
 
-        class ToAST(Transformer):
-            def start(self, items):
-                return {"type": "Program", "body": items}
+        try:
+            tree = parser.parse(script)
 
-            def chart_decl(self, items):
-                chart_type = items[0].value if hasattr(items[0], 'value') else str(items[0])
-                params = {}
-                if len(items) > 1 and items[1] is not None:
-                    for p in items[1]:
-                        params[p[0]] = p[1]
-                return {"type": "ChartDeclaration", "chartType": chart_type, "params": params}
+            class ToAST(Transformer):
+                def start(self, items):
+                    return {"type": "Program", "body": items}
 
-            def param(self, items):
-                key = str(items[0])
-                val = items[1]
-                return (key, val)
+                def chart_decl(self, items):
+                    chart_type = items[0].value if hasattr(items[0], 'value') else str(items[0])
+                    params = {}
+                    if len(items) > 1 and items[1] is not None:
+                        for p in items[1]:
+                            params[p[0]] = p[1]
+                    return {"type": "ChartDeclaration", "chartType": chart_type, "params": params}
 
-            def string(self, s):
-                v = s[0].value
-                return v[1:-1]
+                def param(self, items):
+                    key = str(items[0])
+                    val = items[1]
+                    return (key, val)
 
-            def number(self, n):
-                x = n[0].value
-                return float(x) if '.' in x else int(x)
+                def string(self, s):
+                    v = s[0].value
+                    return v[1:-1]
 
-            def true(self, _):
-                return True
+                def number(self, n):
+                    x = n[0].value
+                    return float(x) if '.' in x else int(x)
 
-            def false(self, _):
+                def true(self, _):
+                    return True
+
+                def false(self, _):
+                    return False
+
+                def aspects_decl(self, items):
+                    aspects = []
+                    params = {}
+                    for it in items:
+                        if isinstance(it, list):
+                            aspects = [str(x) for x in it]
+                        elif isinstance(it, tuple):
+                            params[it[0]] = it[1]
+                    return {"type": "AspectsDeclaration", "aspects": aspects, "filters": params}
+
+                def aspect_list(self, items):
+                    return [str(i) for i in items]
+
+                def export_decl(self, items):
+                    fmt = items[0].value if hasattr(items[0], 'value') else str(items[0])
+                    path = None
+                    if len(items) > 1:
+                        path = items[1][1:-1] if hasattr(items[1], 'value') else str(items[1])
+                    return {"type": "ExportDeclaration", "format": fmt, "path": path}
+
+            ast = ToAST().transform(tree)
+            return ast
+
+        except UnexpectedInput as e:
+            raise SyntaxError(f"Syntax error in script: {str(e)}")
+
+    except ImportError:
+        # Fallback to simple parser if Lark is not available
+        return simple_parse(script)
+    except Exception as e:
+        # Re-raise with more context
+        raise RuntimeError(f"Failed to parse script: {str(e)}")
+
+def validate_ast(ast: Dict[str, Any]) -> bool:
+    """
+    Validate AST structure.
+
+    Args:
+        ast: AST dictionary to validate
+
+    Returns:
+        bool: True if AST is valid, False otherwise
+    """
+    if not ast or "type" not in ast:
+        return False
+
+    if ast["type"] != "Program":
+        return False
+
+    if "body" not in ast or not isinstance(ast["body"], list):
+        return False
+
+    for node in ast["body"]:
+        if not isinstance(node, dict) or "type" not in node:
+            return False
+
+        node_type = node["type"]
+        if node_type == "ChartDeclaration":
+            if "chartType" not in node or "params" not in node:
+                return False
+        elif node_type == "AspectsDeclaration":
+            if "aspects" not in node or "filters" not in node:
+                return False
+        elif node_type == "ExportDeclaration":
+            if "format" not in node:
                 return False
 
-            def aspects_decl(self, items):
-                aspects = []
-                params = {}
-                for it in items:
-                    if isinstance(it, list):
-                        aspects = [str(x) for x in it]
-                    elif isinstance(it, tuple):
-                        params[it[0]] = it[1]
-                return {"type": "AspectsDeclaration", "aspects": aspects, "filters": params}
-
-            def aspect_list(self, items):
-                return [str(i) for i in items]
-
-            def export_decl(self, items):
-                fmt = items[0].value if hasattr(items[0], 'value') else str(items[0])
-                path = None
-                if len(items) > 1:
-                    path = items[1][1:-1] if hasattr(items[1], 'value') else str(items[1])
-                return {"type": "ExportDeclaration", "format": fmt, "path": path}
-
-        ast = ToAST().transform(tree)
-        return ast
-
-    except Exception:
-        # Fallback to simple parser on any error
-        return simple_parse(script)
+    return True
 
