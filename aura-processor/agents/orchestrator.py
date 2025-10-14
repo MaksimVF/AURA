@@ -36,13 +36,29 @@ class OrchestratorAgent(BaseAgent):
 
         Returns:
             Dictionary with final results
+
+        Raises:
+            ValueError: If task is invalid
+            RuntimeError: If processing fails
         """
         try:
+            # Validate task
+            if not task or not isinstance(task, dict):
+                raise ValueError("Task cannot be empty or None")
+
             # Get workflow from task
             workflow = task.get("workflow", [])
 
             if not workflow:
-                return {"status": "failed", "error": "No workflow provided"}
+                raise ValueError("No workflow provided")
+
+            # Validate workflow structure
+            if not isinstance(workflow, list):
+                raise ValueError("Workflow must be a list")
+
+            for step in workflow:
+                if not isinstance(step, dict) or "type" not in step:
+                    raise ValueError("Each workflow step must be a dictionary with 'type'")
 
             # Initialize context
             context = {
@@ -53,36 +69,56 @@ class OrchestratorAgent(BaseAgent):
 
             # Process each step in workflow
             for step in workflow:
-                step_type = step.get("type")
+                try:
+                    step_type = step.get("type")
 
-                if step_type == "chart":
-                    result = self._process_chart_step(step)
-                    context["steps"].append(result)
-                    context["data"]["chart"] = result.get("data")
+                    if step_type == "chart":
+                        result = self._process_chart_step(step)
+                        context["steps"].append(result)
+                        context["data"]["chart"] = result.get("data")
 
-                elif step_type == "aspect_analysis":
-                    result = self._process_aspect_step(step, context)
-                    context["steps"].append(result)
-                    context["data"]["aspects"] = result.get("data")
+                    elif step_type == "aspect_analysis":
+                        result = self._process_aspect_step(step, context)
+                        context["steps"].append(result)
+                        context["data"]["aspects"] = result.get("data")
 
-                elif step_type == "export":
-                    result = self._process_export_step(step, context)
-                    context["steps"].append(result)
+                    elif step_type == "export":
+                        result = self._process_export_step(step, context)
+                        context["steps"].append(result)
 
-                else:
+                    else:
+                        context["steps"].append({
+                            "type": step_type,
+                            "status": "skipped",
+                            "message": f"Unknown step type: {step_type}"
+                        })
+
+                except Exception as e:
+                    # Log step error but continue with next steps
+                    error_msg = f"Error processing step {step_type}: {str(e)}"
+                    self.logger.error(error_msg)
                     context["steps"].append({
                         "type": step_type,
-                        "status": "skipped",
-                        "message": f"Unknown step type: {step_type}"
+                        "status": "failed",
+                        "error": error_msg
                     })
 
             context["status"] = "completed"
             return context
 
-        except Exception as e:
+        except ValueError as e:
+            # Return structured error for validation issues
             return {
                 "status": "failed",
                 "error": str(e),
+                "error_type": "validation_error"
+            }
+        except Exception as e:
+            # Return structured error for processing issues
+            return {
+                "status": "failed",
+                "error": str(e),
+                "error_type": "processing_error",
                 "traceback": importlib.import_module('traceback').format_exc()
             }
 
