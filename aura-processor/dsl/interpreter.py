@@ -194,5 +194,26 @@ class AstroScriptInterpreter:
                     "format": node.get("format", "json"),
                     "path": node.get("path")
                 })
+            elif node.get("type") == "ProgressionDeclaration":
+                workflow.append({
+                    "type": "progression",
+                    "progression_type": node.get("progressionType", "secondary"),
+                    "parameters": node.get("params", {})
+                })
+            elif node.get("type") == "SolarReturnDeclaration":
+                workflow.append({
+                    "type": "solar_return",
+                    "parameters": node.get("params", {})
+                })
+            elif node.get("type") == "LunarReturnDeclaration":
+                workflow.append({
+                    "type": "lunar_return",
+                    "parameters": node.get("params", {})
+                })
+            elif node.get("type") == "FilterDeclaration":
+                workflow.append({
+                    "type": "filter",
+                    "expression": node.get("expr", "")
+                })
 
         return workflow

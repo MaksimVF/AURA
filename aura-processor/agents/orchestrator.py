@@ -86,6 +86,25 @@ class OrchestratorAgent(BaseAgent):
                         result = self._process_export_step(step, context)
                         context["steps"].append(result)
 
+                    elif step_type == "progression":
+                        result = self._process_progression_step(step, context)
+                        context["steps"].append(result)
+                        context["data"]["progression"] = result.get("data")
+
+                    elif step_type == "solar_return":
+                        result = self._process_solar_return_step(step, context)
+                        context["steps"].append(result)
+                        context["data"]["solar_return"] = result.get("data")
+
+                    elif step_type == "lunar_return":
+                        result = self._process_lunar_return_step(step, context)
+                        context["steps"].append(result)
+                        context["data"]["lunar_return"] = result.get("data")
+
+                    elif step_type == "filter":
+                        result = self._process_filter_step(step, context)
+                        context["steps"].append(result)
+
                     else:
                         context["steps"].append({
                             "type": step_type,
@@ -265,6 +284,199 @@ class OrchestratorAgent(BaseAgent):
         except Exception as e:
             self.logger.error(f"Error processing step {step_type}: {str(e)}")
             return {"status": "failed", "error": str(e)}
+
+    def _process_progression_step(self, step: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
+        """Process progression step."""
+        try:
+            # Get progression parameters
+            progression_type = step.get("progression_type", "secondary")
+            parameters = step.get("parameters", {})
+
+            # Get base chart data
+            chart_data = context.get("data", {}).get("chart", {})
+
+            if not chart_data:
+                return {
+                    "type": "progression",
+                    "status": "failed",
+                    "error": "No base chart data available for progression"
+                }
+
+            # For now, return placeholder data
+            progression_data = {
+                "progression_type": progression_type,
+                "parameters": parameters,
+                "planets": self._calculate_progression_positions(progression_type, parameters),
+                "aspects": self._calculate_progression_aspects(progression_type, parameters)
+            }
+
+            return {
+                "type": "progression",
+                "status": "completed",
+                "progression_type": progression_type,
+                "data": progression_data
+            }
+
+        except Exception as e:
+            return {
+                "type": "progression",
+                "status": "failed",
+                "error": str(e)
+            }
+
+    def _process_solar_return_step(self, step: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
+        """Process solar return step."""
+        try:
+            # Get solar return parameters
+            parameters = step.get("parameters", {})
+
+            # Get base chart data
+            chart_data = context.get("data", {}).get("chart", {})
+
+            if not chart_data:
+                return {
+                    "type": "solar_return",
+                    "status": "failed",
+                    "error": "No base chart data available for solar return"
+                }
+
+            # For now, return placeholder data
+            solar_return_data = {
+                "parameters": parameters,
+                "planets": self._calculate_solar_return_positions(parameters),
+                "aspects": self._calculate_solar_return_aspects(parameters)
+            }
+
+            return {
+                "type": "solar_return",
+                "status": "completed",
+                "data": solar_return_data
+            }
+
+        except Exception as e:
+            return {
+                "type": "solar_return",
+                "status": "failed",
+                "error": str(e)
+            }
+
+    def _process_lunar_return_step(self, step: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
+        """Process lunar return step."""
+        try:
+            # Get lunar return parameters
+            parameters = step.get("parameters", {})
+
+            # Get base chart data
+            chart_data = context.get("data", {}).get("chart", {})
+
+            if not chart_data:
+                return {
+                    "type": "lunar_return",
+                    "status": "failed",
+                    "error": "No base chart data available for lunar return"
+                }
+
+            # For now, return placeholder data
+            lunar_return_data = {
+                "parameters": parameters,
+                "planets": self._calculate_lunar_return_positions(parameters),
+                "aspects": self._calculate_lunar_return_aspects(parameters)
+            }
+
+            return {
+                "type": "lunar_return",
+                "status": "completed",
+                "data": lunar_return_data
+            }
+
+        except Exception as e:
+            return {
+                "type": "lunar_return",
+                "status": "failed",
+                "error": str(e)
+            }
+
+    def _process_filter_step(self, step: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
+        """Process filter step."""
+        try:
+            # Get filter expression
+            expression = step.get("expression", "")
+
+            # Apply filter to context data
+            chart_data = context.get("data", {}).get("chart", {})
+
+            if not chart_data:
+                return {
+                    "type": "filter",
+                    "status": "failed",
+                    "error": "No chart data available for filtering"
+                }
+
+            # For now, return placeholder data
+            return {
+                "type": "filter",
+                "status": "completed",
+                "expression": expression,
+                "data": chart_data
+            }
+
+        except Exception as e:
+            return {
+                "type": "filter",
+                "status": "failed",
+                "error": str(e)
+            }
+
+    def _calculate_progression_positions(self, progression_type: str, parameters: Dict[str, Any]) -> Dict[str, Any]:
+        """Calculate progression positions."""
+        # For now, return placeholder data
+        return {
+            "Sun": {"lon": 135.67, "lat": 0.23, "house": 6},
+            "Moon": {"lon": 246.78, "lat": -0.34, "house": 11},
+            "Mercury": {"lon": 357.89, "lat": 0.45, "house": 1}
+        }
+
+    def _calculate_progression_aspects(self, progression_type: str, parameters: Dict[str, Any]) -> Dict[str, Any]:
+        """Calculate progression aspects."""
+        # For now, return placeholder data
+        return {
+            "Sun-Moon": {"type": "sextile", "orb": 2.34},
+            "Sun-Mercury": {"type": "quincunx", "orb": 1.45}
+        }
+
+    def _calculate_solar_return_positions(self, parameters: Dict[str, Any]) -> Dict[str, Any]:
+        """Calculate solar return positions."""
+        # For now, return placeholder data
+        return {
+            "Sun": {"lon": 123.45, "lat": 0.12, "house": 5},
+            "Moon": {"lon": 234.56, "lat": -0.23, "house": 10},
+            "Mercury": {"lon": 345.67, "lat": 0.05, "house": 11}
+        }
+
+    def _calculate_solar_return_aspects(self, parameters: Dict[str, Any]) -> Dict[str, Any]:
+        """Calculate solar return aspects."""
+        # For now, return placeholder data
+        return {
+            "Sun-Moon": {"type": "conjunction", "orb": 1.23},
+            "Sun-Mercury": {"type": "trine", "orb": 2.34}
+        }
+
+    def _calculate_lunar_return_positions(self, parameters: Dict[str, Any]) -> Dict[str, Any]:
+        """Calculate lunar return positions."""
+        # For now, return placeholder data
+        return {
+            "Sun": {"lon": 123.45, "lat": 0.12, "house": 5},
+            "Moon": {"lon": 234.56, "lat": -0.23, "house": 10},
+            "Mercury": {"lon": 345.67, "lat": 0.05, "house": 11}
+        }
+
+    def _calculate_lunar_return_aspects(self, parameters: Dict[str, Any]) -> Dict[str, Any]:
+        """Calculate lunar return aspects."""
+        # For now, return placeholder data
+        return {
+            "Sun-Moon": {"type": "conjunction", "orb": 1.23},
+            "Sun-Mercury": {"type": "trine", "orb": 2.34}
+        }
 
     def validate_workflow(self, workflow: List[Dict[str, Any]]) -> bool:
         """

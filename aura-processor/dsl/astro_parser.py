@@ -122,6 +122,56 @@ def simple_parse(script: str) -> Dict[str, Any]:
             }
             ast["body"].append(node)
 
+        elif s.startswith("progression"):
+            inner = s[s.find("(")+1:s.rfind(")")]
+            parts = [p.strip() for p in split_top_level_commas(inner) if p.strip()]
+            progression_type = parts[0].strip().strip('"').strip("'")
+            params = {}
+
+            for p in parts[1:]:
+                if "=" in p:
+                    k, v = p.split("=", 1)
+                    params[k.strip()] = parse_value(v.strip())
+
+            node = {
+                "type": "ProgressionDeclaration",
+                "progressionType": progression_type,
+                "params": params
+            }
+            ast["body"].append(node)
+
+        elif s.startswith("solar_return"):
+            inner = s[s.find("(")+1:s.rfind(")")]
+            parts = [p.strip() for p in split_top_level_commas(inner) if p.strip()]
+            params = {}
+
+            for p in parts:
+                if "=" in p:
+                    k, v = p.split("=", 1)
+                    params[k.strip()] = parse_value(v.strip())
+
+            node = {
+                "type": "SolarReturnDeclaration",
+                "params": params
+            }
+            ast["body"].append(node)
+
+        elif s.startswith("lunar_return"):
+            inner = s[s.find("(")+1:s.rfind(")")]
+            parts = [p.strip() for p in split_top_level_commas(inner) if p.strip()]
+            params = {}
+
+            for p in parts:
+                if "=" in p:
+                    k, v = p.split("=", 1)
+                    params[k.strip()] = parse_value(v.strip())
+
+            node = {
+                "type": "LunarReturnDeclaration",
+                "params": params
+            }
+            ast["body"].append(node)
+
         else:
             ast["body"].append({"type": "RawStatement", "raw": s})
 
@@ -160,6 +210,9 @@ def parse(script: str) -> Dict[str, Any]:
                      | aspects_decl
                      | filter_decl
                      | export_decl
+                     | progression_decl
+                     | solar_return_decl
+                     | lunar_return_decl
 
             chart_decl: "chart" "(" chart_type ("," param_list)? ")"
             chart_type: CNAME
@@ -171,7 +224,8 @@ def parse(script: str) -> Dict[str, Any]:
                  | "false" -> false
 
             aspects_decl: "aspects" "(" aspect_list? ("," param_list)? ")"
-            aspect_list: CNAME ("," CNAME)*
+            aspect_list: aspect_type ("," aspect_type)*
+            aspect_type: "major" | "minor" | "conjunction" | "opposition" | "trine" | "square" | "sextile" | "quincunx" | "sesquiquadrate"
 
             filter_decl: "filter" "(" filter_expr ")"
             filter_expr: condition (("and"|"or") condition)*
@@ -180,7 +234,13 @@ def parse(script: str) -> Dict[str, Any]:
 
             export_decl: "export" "(" export_format ("," STRING)? ")"
 
-            export_format: "pdf" | "json" | "svg" | "html"
+            export_format: "pdf" | "json" | "svg" | "html" | "png" | "csv"
+
+            progression_decl: "progression" "(" progression_type ("," param_list)? ")"
+            progression_type: "secondary" | "tertiary" | "solar_arc" | "lunar_arc"
+
+            solar_return_decl: "solar_return" "(" (param_list)? ")"
+            lunar_return_decl: "lunar_return" "(" (param_list)? ")"
 
             %import common.CNAME
             %import common.SIGNED_NUMBER
@@ -245,6 +305,31 @@ def parse(script: str) -> Dict[str, Any]:
                         path = items[1][1:-1] if hasattr(items[1], 'value') else str(items[1])
                     return {"type": "ExportDeclaration", "format": fmt, "path": path}
 
+                def progression_decl(self, items):
+                    progression_type = items[0].value if hasattr(items[0], 'value') else str(items[0])
+                    params = {}
+                    if len(items) > 1 and items[1] is not None:
+                        for p in items[1]:
+                            params[p[0]] = p[1]
+                    return {"type": "ProgressionDeclaration", "progressionType": progression_type, "params": params}
+
+                def progression_type(self, items):
+                    return items[0]
+
+                def solar_return_decl(self, items):
+                    params = {}
+                    if len(items) > 0 and items[0] is not None:
+                        for p in items[0]:
+                            params[p[0]] = p[1]
+                    return {"type": "SolarReturnDeclaration", "params": params}
+
+                def lunar_return_decl(self, items):
+                    params = {}
+                    if len(items) > 0 and items[0] is not None:
+                        for p in items[0]:
+                            params[p[0]] = p[1]
+                    return {"type": "LunarReturnDeclaration", "params": params}
+
             ast = ToAST().transform(tree)
             return ast
 
@@ -290,6 +375,18 @@ def validate_ast(ast: Dict[str, Any]) -> bool:
                 return False
         elif node_type == "ExportDeclaration":
             if "format" not in node:
+                return False
+        elif node_type == "ProgressionDeclaration":
+            if "progressionType" not in node or "params" not in node:
+                return False
+        elif node_type == "SolarReturnDeclaration":
+            if "params" not in node:
+                return False
+        elif node_type == "LunarReturnDeclaration":
+            if "params" not in node:
+                return False
+        elif node_type == "FilterDeclaration":
+            if "expr" not in node:
                 return False
 
     return True

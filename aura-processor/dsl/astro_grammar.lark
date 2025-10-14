@@ -18,6 +18,9 @@ CHART: "chart"
 ASPECTS: "aspects"
 FILTER: "filter"
 EXPORT: "export"
+PROGRESSION: "progression"
+SOLAR_RETURN: "solar_return"
+LUNAR_RETURN: "lunar_return"
 
 // Chart types
 NATAL: "natal"
@@ -34,12 +37,23 @@ SQUARE: "square"
 TRINE: "trine"
 SEXTILE: "sextile"
 QUINCUNX: "quincunx"
+MINOR: "minor"
+MAJOR: "major"
+SESQUIQUADRATE: "sesquiquadrate"
+
+// Progression types
+SECONDARY: "secondary"
+TERTIARY: "tertiary"
+SOLAR_ARC: "solar_arc"
+LUNAR_ARC: "lunar_arc"
 
 // Export formats
 PDF: "pdf"
 JSON: "json"
 SVG: "svg"
 HTML: "html"
+PNG: "png"
+CSV: "csv"
 
 // Operators
 EQUALS: "="
@@ -58,6 +72,9 @@ statement: chart_declaration
           | aspect_declaration
           | filter_declaration
           | export_declaration
+          | progression_declaration
+          | solar_return_declaration
+          | lunar_return_declaration
 
 chart_declaration: CHART "(" chart_type ["," parameter_list] ")"
 chart_type: NATAL | TRANSIT | PROGRESSION | DIRECTION | SOLAR | LUNAR
@@ -67,7 +84,7 @@ value: STRING_LITERAL | NUMBER | "true" | "false"
 
 aspect_declaration: ASPECTS "(" aspect_list ["," filter_list] ")"
 aspect_list: aspect_type ("," aspect_type)*
-aspect_type: CONJUNCTION | OPPOSITION | SQUARE | TRINE | SEXTILE | QUINCUNX
+aspect_type: CONJUNCTION | OPPOSITION | SQUARE | TRINE | SEXTILE | QUINCUNX | MINOR | MAJOR | SESQUIQUADRATE
 filter_list: filter_expr ("," filter_expr)*
 filter_expr: comparison_expr ( (AND | OR) comparison_expr )*
 comparison_expr: value comparison_op value
@@ -75,8 +92,14 @@ comparison_op: EQUALS | NOT_EQUALS | GREATER | LESS | GREATER_EQUAL | LESS_EQUAL
 
 filter_declaration: FILTER "(" filter_expr ")"
 export_declaration: EXPORT "(" format_type ["," path] ")"
-format_type: PDF | JSON | SVG | HTML
+format_type: PDF | JSON | SVG | HTML | PNG | CSV
 path: STRING_LITERAL
+
+progression_declaration: PROGRESSION "(" progression_type ["," parameter_list] ")"
+progression_type: SECONDARY | TERTIARY | SOLAR_ARC | LUNAR_ARC
+
+solar_return_declaration: SOLAR_RETURN "(" [parameter_list] ")"
+lunar_return_declaration: LUNAR_RETURN "(" [parameter_list] ")"
 
 // Whitespace
 %import common.WS
